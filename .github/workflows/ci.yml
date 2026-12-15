@@ -11,19 +11,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [18, 20]
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
+      - name: Set up Node 20 for Vitest and TypeScript
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: 20
           cache: npm
 
       - name: Install
@@ -34,3 +29,25 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Remove development dependencies
+        run: npm prune --omit=dev
+
+      - name: Set up Node 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Verify the built CLI on Node 18
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          api=http://127.0.0.1:3000
+          node dist/cli.js serve --host 127.0.0.1 --port 3000 > /dev/null &
+          server=$!
+          trap 'kill "$server"' EXIT
+          request=$(curl -fs --retry 5 --retry-connrefused --retry-delay 1 --json '{}' "$api/requests")
+          url=$(jq -er '.url' <<< "$request")
+          id=$(jq -er '.id' <<< "$request")
+          printf 'ci-example' | node dist/cli.js fill "$url" --secret -
+          curl -fsS "$api/requests/$id/poll" | jq -e '.secret == "ci-example"'
