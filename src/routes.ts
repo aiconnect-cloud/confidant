@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
+import { compress } from 'hono/compress';
 import { z } from 'zod';
 import { MemoryStorage, SecretData } from './storage.js';
 import { defaultRateLimiter } from './rate-limiter.js';
@@ -409,6 +411,15 @@ routes.post('/requests', async (c) => {
   }
 });
 
+for (const font of ['display', 'text']) {
+  routes.get(`/fonts/${font}.woff2`, async (c) => {
+    const bytes = await readFile(new URL(`../public/fonts/${font}.woff2`, import.meta.url));
+    c.header('Content-Type', 'font/woff2');
+    c.header('Cache-Control', 'public, max-age=86400');
+    return c.body(bytes);
+  });
+}
+
 /**
  * GET /requests/:hash
  * 
@@ -425,7 +436,8 @@ routes.post('/requests', async (c) => {
  * Response (410 Gone): Expired or completed request
  * - error (string): Error message
  */
-routes.get('/requests/:hash', async (c) => {
+routes.get('/requests/:hash', compress(), async (c) => {
+  c.header('Cache-Control', 'no-store');
   try {
     const hash = c.req.param('hash');
     

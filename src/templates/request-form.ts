@@ -1,7 +1,5 @@
-/**
- * Minimalist HTML templates for Confidant web forms
- * Following PromptSafe-inspired design
- */
+import { artwork, icon } from './request-art.js';
+import { styles } from './request-style.js';
 
 export interface RequestFormOptions {
   hash: string;
@@ -10,536 +8,171 @@ export interface RequestFormOptions {
   type: 'form' | 'not-found' | 'expired' | 'completed';
 }
 
-/**
- * Generate minimalist HTML for secret request form
- */
+const results = {
+  sent: ['sent', 'Secret sent', 'You can close this tab.'],
+  completed: ['lock', 'Link already used', 'This request is complete. You can close this tab.'],
+  expired: ['expired', 'Link expired', 'Ask your agent for a new link.'],
+  'not-found': ['warning', 'Link unavailable', 'Check the link or ask your agent for a new one.'],
+} as const;
+
+function result([symbol, title, copy]: typeof results[keyof typeof results]): string {
+  return `<section class="result">
+    ${icon(symbol)}
+    <h1 tabindex="-1" aria-describedby="outcome">${title}</h1>
+    <p id="outcome">${copy}</p>
+  </section>`;
+}
+
 export function getRequestFormHtml(options: RequestFormOptions): string {
-  const { hash, label, expiresAt, type } = options;
-
-  if (type === 'not-found') {
-    return getNotFoundHtml();
-  }
-
-  if (type === 'expired') {
-    return getExpiredHtml();
-  }
-
-  if (type === 'completed') {
-    return getCompletedHtml();
-  }
-
-  return getFormHtml(hash, label, expiresAt);
-}
-
-/**
- * Not found page
- */
-function getNotFoundHtml(): string {
-  return `
-<!DOCTYPE html>
+  const { type } = options;
+  const title = type === 'form' ? 'Send secret' : results[type][1];
+  return `<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Request Not Found - Confidant</title>
-  <style>
-    :root {
-      --bg-primary: #f8fafc;
-      --bg-card: #ffffff;
-      --text-primary: #1a202c;
-      --text-secondary: #64748b;
-      --text-muted: #94a3b8;
-      --border-color: #e2e8f0;
-      --accent: #1e293b;
-      --accent-hover: #334155;
-      --success: #10b981;
-      --error: #ef4444;
-      --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    }
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-    body {
-      font-family: var(--font-family);
-      background: var(--bg-primary);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 48px 24px;
-    }
-    .container {
-      max-width: 480px;
-      width: 100%;
-      text-align: center;
-    }
-    header {
-      margin-bottom: 32px;
-    }
-    .logo {
-      font-size: 32px;
-      display: block;
-      margin-bottom: 8px;
-    }
-    h1 {
-      font-size: 24px;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 0;
-    }
-    p {
-      color: var(--text-secondary);
-      font-size: 16px;
-      line-height: 1.5;
-    }
-    @media (max-width: 640px) {
-      body {
-        padding: 24px 16px;
-      }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <title>${title} · Confidant</title>
+  <link rel="icon" href="data:,">
+  <style>${styles}</style>
 </head>
 <body>
-  <div class="container">
+  ${artwork}
+  <main>
     <header>
-      <span class="logo">🔐</span>
-      <h1>Confidant</h1>
+      <div class="brand">${icon('lock')}Confidant</div>
+      ${type === 'form' ? `<div class="expiry" role="timer">${icon('clock')}Expires in <time></time></div>` : ''}
     </header>
-    <p>The secret request you're looking for doesn't exist or has been removed.</p>
-  </div>
+    ${type === 'form' ? formHtml(options) : result(results[type])}
+  </main>
 </body>
 </html>`;
 }
 
-/**
- * Expired page
- */
-function getExpiredHtml(): string {
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Request Expired - Confidant</title>
-  <style>
-    :root {
-      --bg-primary: #f8fafc;
-      --bg-card: #ffffff;
-      --text-primary: #1a202c;
-      --text-secondary: #64748b;
-      --text-muted: #94a3b8;
-      --border-color: #e2e8f0;
-      --accent: #1e293b;
-      --accent-hover: #334155;
-      --success: #10b981;
-      --error: #ef4444;
-      --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    }
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-    body {
-      font-family: var(--font-family);
-      background: var(--bg-primary);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 48px 24px;
-    }
-    .container {
-      max-width: 480px;
-      width: 100%;
-      text-align: center;
-    }
-    header {
-      margin-bottom: 32px;
-    }
-    .logo {
-      font-size: 32px;
-      display: block;
-      margin-bottom: 8px;
-    }
-    h1 {
-      font-size: 24px;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 0;
-    }
-    p {
-      color: var(--text-secondary);
-      font-size: 16px;
-      line-height: 1.5;
-    }
-    @media (max-width: 640px) {
-      body {
-        padding: 24px 16px;
-      }
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <span class="logo">🔐</span>
-      <h1>Confidant</h1>
-    </header>
-    <p>This secret request has expired and is no longer available.</p>
-  </div>
-</body>
-</html>`;
-}
-
-/**
- * Completed page
- */
-function getCompletedHtml(): string {
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Secret Already Submitted - Confidant</title>
-  <style>
-    :root {
-      --bg-primary: #f8fafc;
-      --bg-card: #ffffff;
-      --text-primary: #1a202c;
-      --text-secondary: #64748b;
-      --text-muted: #94a3b8;
-      --border-color: #e2e8f0;
-      --accent: #1e293b;
-      --accent-hover: #334155;
-      --success: #10b981;
-      --error: #ef4444;
-      --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    }
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-    body {
-      font-family: var(--font-family);
-      background: var(--bg-primary);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 48px 24px;
-    }
-    .container {
-      max-width: 480px;
-      width: 100%;
-      text-align: center;
-    }
-    header {
-      margin-bottom: 32px;
-    }
-    .logo {
-      font-size: 32px;
-      display: block;
-      margin-bottom: 8px;
-    }
-    h1 {
-      font-size: 24px;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 0;
-    }
-    p {
-      color: var(--text-secondary);
-      font-size: 16px;
-      line-height: 1.5;
-    }
-    @media (max-width: 640px) {
-      body {
-        padding: 24px 16px;
-      }
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <span class="logo">🔐</span>
-      <h1>Confidant</h1>
-    </header>
-    <p>This request has already been completed and secret has been retrieved.</p>
-  </div>
-</body>
-</html>`;
-}
-
-/**
- * Form page
- */
-function getFormHtml(hash: string, label: string | undefined, expiresAt: Date): string {
-  const labelHtml = label ? `<p class="label">${escapeHtml(label)}</p>` : '';
-  
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Submit Secret - Confidant</title>
-  <style>
-    :root {
-      --bg-primary: #f8fafc;
-      --bg-card: #ffffff;
-      --text-primary: #1a202c;
-      --text-secondary: #64748b;
-      --text-muted: #94a3b8;
-      --border-color: #e2e8f0;
-      --accent: #1e293b;
-      --accent-hover: #334155;
-      --success: #10b981;
-      --error: #ef4444;
-      --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    }
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-    body {
-      font-family: var(--font-family);
-      background: var(--bg-primary);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      padding: 48px 24px;
-    }
-    .container {
-      max-width: 480px;
-      margin: 0 auto;
-      width: 100%;
-    }
-    header {
-      text-align: center;
-      margin-bottom: 32px;
-    }
-    .logo {
-      font-size: 32px;
-      display: block;
-      margin-bottom: 8px;
-    }
-    h1 {
-      font-size: 24px;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 0;
-    }
-    .label {
-      font-size: 16px;
-      color: var(--text-secondary);
-      text-align: center;
-      margin-bottom: 24px;
-      font-weight: 500;
-      word-wrap: break-word;
-    }
-    textarea {
-      width: 100%;
-      min-height: 160px;
-      padding: 16px;
-      border: 1px solid var(--border-color);
-      border-radius: 8px;
-      font-size: 16px;
-      font-family: inherit;
-      resize: vertical;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-    textarea:focus {
-      border-color: var(--accent);
-    }
-    button {
-      width: 100%;
-      padding: 14px 24px;
-      background: var(--accent);
-      color: white;
-      border: none;
-      border-radius: 8px;
-      font-size: 16px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-top: 16px;
-      transition: background-color 0.2s;
-    }
-    button:hover {
-      background: var(--accent-hover);
-    }
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    footer {
-      text-align: center;
-      margin-top: 24px;
-      font-size: 14px;
-      color: var(--text-muted);
-    }
-    .message {
-      margin-top: 20px;
-      padding: 16px;
-      border-radius: 8px;
-      text-align: center;
-      font-weight: 500;
-      display: none;
-    }
-    .message.success {
-      display: block;
-      background: var(--success);
-      color: white;
-    }
-    .message.error {
-      display: block;
-      background: var(--error);
-      color: white;
-    }
-    @media (max-width: 640px) {
-      body {
-        padding: 24px 16px;
-      }
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <span class="logo">🔐</span>
-      <h1>Confidant</h1>
-    </header>
-
-    ${labelHtml}
-
-    <form id="secretForm">
-      <textarea 
-        id="secret" 
-        name="secret" 
-        required 
-        placeholder="Enter your secret..."
-        maxlength="65536"
-      ></textarea>
-      
-      <button type="submit" id="submitBtn">Submit Secret</button>
-    </form>
-    
-    <footer>
-      <span class="timer">⏱️ Expires in <span id="timeRemaining">calculating...</span></span>
-    </footer>
-    
-    <div id="message" class="message"></div>
-  </div>
-  
+function formHtml({ hash, label, expiresAt }: RequestFormOptions): string {
+  const prompt = label?.trim() || 'Send a secret';
+  return `<form id="secretForm" method="post" autocomplete="off">
+    <input type="hidden" name="hash" value="${escapeHtml(hash)}">
+    <h1${prompt.length > 60 ? ' class="long"' : ''}><label for="secret">${escapeHtml(prompt)}</label></h1>
+    <p id="hint">You can send this secret only once.</p>
+    <noscript>Enable JavaScript to send your secret.</noscript>
+    <div class="entry">
+      <textarea class="masked" id="secret" name="secret" placeholder="Paste or type your secret" autocomplete="off"
+        autocorrect="off" autocapitalize="off" spellcheck="false" rows="3" required aria-describedby="hint error"></textarea>
+      <span class="mask" aria-hidden="true">••••••••</span>
+      <button class="reveal" type="button" aria-controls="secret" aria-label="Show secret">
+        ${icon('show')}${icon('hide')}<span>Show</span>
+      </button>
+    </div>
+    <div class="error" role="alert"><span id="error"></span>${icon('warning')}</div>
+    <button type="submit" id="submitBtn" disabled>
+      <span>Send secret</span>${icon('send')}${icon('retry')}
+    </button>
+  </form>
+  ${Object.entries(results).map(([state, data]) =>
+    `<template id="${state}">${result(data)}</template>`
+  ).join('')}
   <script>
-    const API_URL = window.location.origin;
-    const hash = '${hash}';
-    const expiresAt = new Date('${expiresAt.toISOString()}');
-    
-    // Update timer
+    const form = document.getElementById('secretForm');
+    const field = document.getElementById('secret');
+    const reveal = form.querySelector('.reveal');
+    const send = document.getElementById('submitBtn');
+    const caption = send.querySelector('span');
+    const error = document.getElementById('error');
+    const expiry = document.querySelector('.expiry');
+    const clock = expiry.querySelector('time');
+    const deadline = ${expiresAt.getTime()};
+
+    function finish(state) {
+      clearInterval(timer);
+      field.value = '';
+      expiry.remove();
+      form.replaceWith(document.getElementById(state).content);
+      const heading = document.querySelector('h1');
+      document.title = heading.textContent + ' · Confidant';
+      heading.focus();
+    }
+
     function updateTimer() {
-      const now = new Date();
-      const diff = expiresAt - now;
-      
-      if (diff <= 0) {
-        document.getElementById('timeRemaining').textContent = 'expired';
+      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      if (remaining <= 0) {
+        // An in-flight submission may already have been accepted by the server.
+        if (!field.readOnly) finish('expired');
         return;
       }
-      
-      const hours = Math.floor(diff / (1000 * 60 * 60));
-      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-      
-      let timeStr = '';
-      if (hours > 0) {
-        timeStr += \`\${hours}h \`;
-      }
-      if (minutes > 0 || hours > 0) {
-        timeStr += \`\${minutes}m \`;
-      }
-      timeStr += \`\${seconds}s\`;
-      
-      document.getElementById('timeRemaining').textContent = timeStr;
+      const parts = [Math.floor(remaining / 60) % 60, remaining % 60];
+      if (remaining >= 3600) parts.unshift(Math.floor(remaining / 3600));
+      clock.textContent = parts.map(n => String(n).padStart(2, '0')).join(':');
+      expiry.classList.toggle('urgent', remaining <= 60);
     }
-    
-    updateTimer();
-    setInterval(updateTimer, 1000);
-    
-    // Form submission
-    document.getElementById('secretForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      
-      const secret = document.getElementById('secret').value.trim();
-      const submitBtn = document.getElementById('submitBtn');
-      const messageDiv = document.getElementById('message');
-      
-      if (!secret) {
-        showMessage('Please enter a secret.', 'error');
-        return;
-      }
-      
-      if (secret.length > 65536) {
-        showMessage('Secret is too large (max 64KB).', 'error');
-        return;
-      }
-      
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Submitting...';
-      
-      try {
-        const response = await fetch(\`\${API_URL}/requests/\${hash}\`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ secret })
-        });
-        
-        const data = await response.json();
-        
-        if (response.status === 200) {
-          showMessage('Secret submitted successfully!', 'success');
-          document.getElementById('secret').value = '';
-          submitBtn.style.display = 'none';
-        } else if (response.status === 409) {
-          showMessage('This request has already been completed.', 'error');
-        } else if (response.status === 410) {
-          showMessage('This request has expired.', 'error');
-        } else {
-          showMessage(data.error || 'Failed to submit secret. Please try again.', 'error');
-        }
-      } catch (error) {
-        showMessage('Network error. Please check your connection and try again.', 'error');
-      } finally {
-        if (submitBtn.style.display !== 'none') {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Submit Secret';
-        }
-      }
+
+    function setVisible(visible) {
+      field.classList.toggle('masked', !visible);
+      const text = visible ? 'Hide' : 'Show';
+      reveal.querySelector('span').textContent = text;
+      reveal.setAttribute('aria-label', text + ' secret');
+    }
+
+    reveal.onclick = () => setVisible(field.classList.contains('masked'));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) setVisible(false);
+      else if (form.isConnected) updateTimer();
     });
-    
-    function showMessage(text, type) {
-      const messageDiv = document.getElementById('message');
-      messageDiv.textContent = text;
-      messageDiv.className = \`message \${type}\`;
-    }
-  </script>
-</body>
-</html>`;
+    window.addEventListener('pagehide', () => { field.value = ''; });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted && form.isConnected) location.reload();
+    });
+
+    field.oninput = () => {
+      const tooLong = field.value.length > 65536;
+      field.setAttribute('aria-invalid', String(tooLong));
+      error.textContent = tooLong ? 'Use 65,536 characters or fewer.' : '';
+      send.disabled = tooLong || !field.value.trim();
+      if (!field.value) setVisible(false);
+    };
+
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (field.readOnly || send.disabled) return;
+      if (Date.now() >= deadline) return finish('expired');
+
+      error.textContent = '';
+      setVisible(false);
+      field.readOnly = reveal.disabled = send.disabled = true;
+      form.setAttribute('aria-busy', 'true');
+      caption.textContent = 'Sending…';
+      try {
+        const response = await fetch(location.pathname, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          redirect: 'error',
+          body: JSON.stringify({ secret: field.value.trim() })
+        });
+        if (response.status === 200) {
+          await response.json();
+          return finish('sent');
+        }
+        if (response.status === 404) return finish('not-found');
+        if (response.status === 409) return finish('completed');
+        if (response.status === 410) return finish('expired');
+        error.textContent = 'Couldn’t send the secret. Try again.';
+      } catch {
+        error.textContent = 'Couldn’t confirm delivery. Check your connection and try again.';
+      }
+      field.readOnly = reveal.disabled = send.disabled = false;
+      if (Date.now() >= deadline) return finish('expired');
+      form.removeAttribute('aria-busy');
+      form.classList.add('failed');
+      caption.textContent = 'Try again';
+      send.focus();
+    };
+
+    const timer = setInterval(updateTimer, 1000);
+    updateTimer();
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) field.focus();
+  </script>`;
 }
 
-/**
- * Escape HTML to prevent XSS
- */
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
