@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.6.2] - 2026-12-15
+
+### ClawHub skill
+
+- Documented how to keep credentials out of chat and when to ask for approval before using a public tunnel. The guide explains that a tunnel provider may be able to read submissions.
+- Kept installed commands first. Setup and on-demand downloads now use `@aiconnect/confidant@1.6.1` and `localtunnel@2.0.2`.
+- Added port validation, exact tunnel port matching and stricter permissions for new temporary files. Local curl requests bypass proxy settings and user curl configuration.
+- Added an offline CI test for the skill. The CLI, web form and API behavior are unchanged.
+
 ## [1.6.1] - 2026-12-15
 
 ### Maintenance
@@ -23,5 +32,6 @@
 - Added a setup script, dependency checks and clearer startup errors. The request script uses the installed CLI when available and falls back to `npx`.
 - Documented how to keep a request running while waiting for the sender.
 
+[1.6.2]: https://github.com/aiconnect-cloud/confidant/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/aiconnect-cloud/confidant/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/aiconnect-cloud/confidant/compare/v1.5.3...v1.6.0
