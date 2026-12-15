@@ -38,6 +38,18 @@ describe('Secret request page', () => {
     }
   });
 
+  it('keeps the form available after rejecting an empty secret', async () => {
+    const { path } = await createRequest();
+    const response = await routes.request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: '' }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: expect.any(String) });
+    expect(await (await routes.request(path)).text()).toContain('<form');
+  });
+
   it('removes all controls once submitted, including after retrieval', async () => {
     const { path, poll } = await createRequest();
     const send = () => routes.request(path, {
