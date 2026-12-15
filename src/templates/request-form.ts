@@ -81,7 +81,7 @@ function formHtml({ hash, label, expiresAt }: RequestFormOptions): string {
     const error = document.getElementById('error');
     const expiry = document.querySelector('.expiry');
     const clock = expiry.querySelector('time');
-    const deadline = ${expiresAt.getTime()};
+    const deadline = performance.now() + ${expiresAt.getTime() - Date.now()};
 
     function finish(state) {
       clearInterval(timer);
@@ -94,7 +94,7 @@ function formHtml({ hash, label, expiresAt }: RequestFormOptions): string {
     }
 
     function updateTimer() {
-      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      const remaining = Math.ceil((deadline - performance.now()) / 1000);
       if (remaining <= 0) {
         // An in-flight submission may already have been accepted by the server.
         if (!field.readOnly) finish('expired');
@@ -134,7 +134,7 @@ function formHtml({ hash, label, expiresAt }: RequestFormOptions): string {
     form.onsubmit = async event => {
       event.preventDefault();
       if (field.readOnly || send.disabled) return;
-      if (Date.now() >= deadline) return finish('expired');
+      if (performance.now() >= deadline) return finish('expired');
 
       error.textContent = '';
       setVisible(false);
@@ -160,7 +160,7 @@ function formHtml({ hash, label, expiresAt }: RequestFormOptions): string {
         error.textContent = 'Couldn’t confirm delivery. Check your connection and try again.';
       }
       field.readOnly = reveal.disabled = send.disabled = false;
-      if (Date.now() >= deadline) return finish('expired');
+      if (performance.now() >= deadline) return finish('expired');
       form.removeAttribute('aria-busy');
       form.classList.add('failed');
       caption.textContent = 'Try again';

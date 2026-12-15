@@ -54,6 +54,19 @@ describe('Secret request page', () => {
     expect(await (await routes.request(path)).text()).toBe(page);
   });
 
+  it('uses the remaining server lifetime without trusting the device clock', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { path } = await createRequest();
+      vi.setSystemTime(Date.now() + 15_000);
+      const html = await (await routes.request(path)).text();
+      expect(html).toContain('performance.now() + 45000');
+      expect(html).not.toContain('Date.now()');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not offer to send on expired or invalid links', async () => {
     const { path } = await createRequest();
     vi.useFakeTimers({ toFake: ['Date'] });
