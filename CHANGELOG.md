@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.1] - 2026-12-15
+
+### Maintenance
+
+- Updated Hono to 4.13.27, its Node.js adapter to 1.19.20 and Zod to 4.6.7.
+- Kept invalid submissions on HTTP 400 when moving to Zod 4. An empty submission leaves the request available for a retry.
+- Updated Vitest and its UI to 4.1.12. CI runs tests and builds on Node.js 20, then checks a full CLI handoff on Node.js 18 with production dependencies only.
+
 ## [1.6.0] - 2026-12-15
 
 ### Secret requests
@@ -15,4 +23,5 @@
 - Added a setup script, dependency checks and clearer startup errors. The request script uses the installed CLI when available and falls back to `npx`.
 - Documented how to keep a request running while waiting for the sender.
 
+[1.6.1]: https://github.com/aiconnect-cloud/confidant/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/aiconnect-cloud/confidant/compare/v1.5.3...v1.6.0

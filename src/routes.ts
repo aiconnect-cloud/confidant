@@ -122,7 +122,7 @@ routes.post('/secrets', async (c) => {
     const validationResult = createSecretSchema.safeParse(body);
     
     if (!validationResult.success) {
-      return c.json(errorResponse(validationResult.error.errors[0].message), 400);
+      return c.json(errorResponse(validationResult.error.issues[0].message), 400);
     }
     
     const { secret, ttl, maxAccessCount } = validationResult.data;
@@ -183,7 +183,7 @@ routes.get('/secrets/:id', async (c) => {
     // Validate secret ID
     const validationResult = secretIdSchema.safeParse(id);
     if (!validationResult.success) {
-      return c.json(errorResponse(validationResult.error.errors[0].message), 400);
+      return c.json(errorResponse(validationResult.error.issues[0].message), 400);
     }
     
     // Retrieve the secret
@@ -242,7 +242,7 @@ routes.delete('/secrets/:id', async (c) => {
     // Validate secret ID
     const validationResult = secretIdSchema.safeParse(id);
     if (!validationResult.success) {
-      return c.json(errorResponse(validationResult.error.errors[0].message), 400);
+      return c.json(errorResponse(validationResult.error.issues[0].message), 400);
     }
     
     // Delete the secret
@@ -302,7 +302,7 @@ routes.get('/secrets/:id/status', async (c) => {
     // Validate secret ID
     const validationResult = secretIdSchema.safeParse(id);
     if (!validationResult.success) {
-      return c.json(errorResponse(validationResult.error.errors[0].message), 400);
+      return c.json(errorResponse(validationResult.error.issues[0].message), 400);
     }
     
     // Use peek() to check status without incrementing access count
@@ -379,7 +379,7 @@ routes.post('/requests', async (c) => {
     const validationResult = createRequestSchema.safeParse(body);
     
     if (!validationResult.success) {
-      return c.json(errorResponse(validationResult.error.errors[0].message), 400);
+      return c.json(errorResponse(validationResult.error.issues[0].message), 400);
     }
     
     const { expiresIn = 86400, label } = validationResult.data;
@@ -503,7 +503,7 @@ routes.post('/requests/:hash', async (c) => {
     const validationResult = submitSecretSchema.safeParse(body);
     
     if (!validationResult.success) {
-      return c.json(errorResponse(validationResult.error.errors[0].message), 400);
+      return c.json(errorResponse(validationResult.error.issues[0].message), 400);
     }
     
     const { secret } = validationResult.data;

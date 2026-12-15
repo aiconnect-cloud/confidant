@@ -25,7 +25,8 @@ Thanks for your interest in contributing to Confidant.
 
 ## Development notes
 
-- Node.js: `>=18`
+- To match CI, use Node.js 20.x (20.19 or later) for tests and builds.
+- CI also tests the compiled CLI on Node.js 18 with production dependencies only.
 - TypeScript: strict mode
 
 By contributing, you agree that your contributions will be licensed under the MIT License.
