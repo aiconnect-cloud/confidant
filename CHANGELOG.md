@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.6.3] - 2026-12-19
+
+### Secret requests
+
+- With `--save` or `--service`, `request` and `serve-request` report success after the file is written. A failed save stops the command and explains whether the value has already been retrieved.
+- The CLI checks overwrite permission before creating or polling a request. Unattended requests that need confirmation fail promptly. Interactive replacement and the existing `serve-request --quiet` behavior are preserved.
+- Interruptions return a nonzero exit status. If a save was interrupted, check the destination before requesting another submission.
+- The skill uses Confidant 1.6.3 even if an older CLI is installed. It checks for destination conflicts before sharing a link and connects to its own IPv4 server consistently on Node 18.
+
 ## [1.6.2] - 2026-12-15
 
 ### ClawHub skill
