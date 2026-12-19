@@ -8,6 +8,8 @@ export interface SaveOptions {
   envVar?: string;
   service?: string;
   quiet?: boolean;
+  interactive?: boolean;
+  overwrite?: boolean;
 }
 
 export interface SaveResult {
@@ -22,13 +24,7 @@ export async function saveSecret(secret: string, options: SaveOptions): Promise<
 
   await mkdir(dirname(fullPath), { recursive: true });
 
-  const fileExists = await checkFileExists(fullPath);
-  if (fileExists && !options.quiet) {
-    const confirmed = await promptOverwrite(fullPath);
-    if (!confirmed) {
-      throw new Error('File save cancelled by user');
-    }
-  }
+  const prepared = options.overwrite === undefined ? await prepareSave(options) : options;
 
   let content = secret;
   if (options.service) {
@@ -38,12 +34,9 @@ export async function saveSecret(secret: string, options: SaveOptions): Promise<
     content = formatAsEnvVar(options.envVar, secret);
   }
 
-  await writeFile(fullPath, content, 'utf8');
+  await writeFile(fullPath, content, { encoding: 'utf8', mode: 0o600, flag: prepared.overwrite ? 'w' : 'wx' });
 
-  try {
-    await chmod(fullPath, 0o600);
-  } catch {
-  }
+  await chmod(fullPath, 0o600);
 
   if (options.envVar) {
     process.env[options.envVar] = secret;
@@ -57,6 +50,21 @@ export async function saveSecret(secret: string, options: SaveOptions): Promise<
   };
 }
 
+// Confirm before withdrawing a one-time secret; exclusive creation still checks for later collisions.
+export async function prepareSave(options: SaveOptions): Promise<SaveOptions> {
+  const path = resolvePath(options.path);
+  const exists = await checkFileExists(path);
+  if (exists && !options.quiet) {
+    if (options.interactive === false) {
+      throw new Error('File already exists; overwrite requires an interactive terminal. Use a new path or authorize replacement interactively.');
+    }
+    if (!await promptOverwrite(path)) {
+      throw new Error('File save cancelled by user');
+    }
+  }
+  return { ...options, path, overwrite: exists };
+}
+
 export async function checkFileExists(filePath: string): Promise<boolean> {
   try {
     await access(filePath, constants.F_OK);
@@ -67,15 +75,19 @@ export async function checkFileExists(filePath: string): Promise<boolean> {
 }
 
 export async function promptOverwrite(filePath: string): Promise<boolean> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error('File already exists; overwrite requires an interactive terminal. Use a new path or authorize replacement interactively.');
+  }
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
   });
 
   const promise = new Promise<boolean>((resolve) => {
+    rl.once('close', () => resolve(false));
     rl.question(`File "${filePath}" already exists. Overwrite? (y/N): `, (answer) => {
-      rl.close();
       resolve(answer.toLowerCase() === 'y' || answer.toLowerCase() === 'yes');
+      rl.close();
     });
   });
 

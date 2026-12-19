@@ -3,8 +3,8 @@ import chalk from 'chalk';
 import { t } from '../i18n.js';
 import { startServer, getServerUrls } from '../server.js';
 import { ApiClient } from '../api-client.js';
-import { runRequestFlow } from './request.js';
-import { saveSecret, getServicePath, validateSaveOptions, maskSecret } from '../file-save.js';
+import { validateSaveOptions, prepareSave, getServicePath, SaveOptions } from '../file-save.js';
+import { receiveRequestedSecret } from '../receive-request.js';
 import { generateAllUrls } from '../url-helper.js';
 import { detectAllLocalIps } from '../network-detection.js';
 
@@ -44,20 +44,8 @@ Examples:
 
     let cleanup: (() => Promise<void>) | null = null;
 
-    // Handle graceful shutdown
-    const shutdown = async (signal: string) => {
-      console.log(`\n${t('serverShutdown')} (${signal})`);
-      if (cleanup) {
-        await cleanup();
-      }
-      console.log(t('serverStopped'));
-      process.exit(0);
-    };
-
-    process.on('SIGINT', () => shutdown('SIGINT'));
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
-
     try {
+      const saveOptions = await prepareServeSave(options);
       console.log(t('serverStarting'));
 
       // Start the server
@@ -81,13 +69,13 @@ Examples:
       const client = new ApiClient(apiUrl);
 
       await runServeRequestFlow(client, options, {
-        exitOnInterrupt: false,
+        exitOnInterrupt: true,
         onInterrupt: async () => {
           if (cleanup) {
             await cleanup();
           }
         }
-      });
+      }, saveOptions);
 
       // Clean up server and exit after secret is received
       if (cleanup) {
@@ -118,13 +106,14 @@ Examples:
 
 interface ServeRequestRuntimeOptions {
   exitOnInterrupt?: boolean;
-  onInterrupt?: () => void;
+  onInterrupt?: () => void | Promise<void>;
 }
 
-async function runServeRequestFlow(
+export async function runServeRequestFlow(
   client: ApiClient,
   options: any,
-  runtime: ServeRequestRuntimeOptions = {}
+  runtime: ServeRequestRuntimeOptions = {},
+  saveOptions?: SaveOptions
 ): Promise<void> {
   // Validate options
   const expiresIn = parseInt(options.expiresIn);
@@ -146,6 +135,8 @@ async function runServeRequestFlow(
       throw new Error('label must not exceed 200 characters');
     }
   }
+
+  saveOptions ??= await prepareServeSave(options);
 
   // Detect all local IPs
   const localIps = detectAllLocalIps();
@@ -253,7 +244,7 @@ async function runServeRequestFlow(
     console.log(chalk.gray('Waiting for secret submission...'));
   }
 
-  await pollForSecretInServe(client, result.id, pollInterval, options, runtime);
+  await pollForSecretInServe(client, result.id, pollInterval, options, runtime, saveOptions);
 }
 
 async function pollForSecretInServe(
@@ -261,149 +252,67 @@ async function pollForSecretInServe(
   requestId: string,
   pollInterval: number,
   options: any,
-  runtime: ServeRequestRuntimeOptions
+  runtime: ServeRequestRuntimeOptions,
+  saveOptions?: SaveOptions
 ): Promise<void> {
-  let pollCount = 0;
-  let backoff = pollInterval * 1000;
-  let interrupted = false;
+  const { secret, saveResult } = await receiveRequestedSecret(client, requestId, pollInterval, options, {
+    ...runtime,
+    canResume: false,
+  }, saveOptions);
+  if (!options.quiet && !options.json) {
+    console.log('');
+    console.log(chalk.green('✓ Secret received!'));
+    console.log('');
+  }
 
-  const handleShutdown = () => {
-    if (!options.quiet && !options.json) {
+  // Prepare output
+  let outputSecret = secret;
+  if (options.env) {
+    outputSecret = `${options.env}=${secret}`;
+  }
+
+  if (options.json) {
+    const output: any = {
+      secret: outputSecret,
+    };
+    if (saveResult) {
+      output.savedPath = saveResult.savedTo;
+    }
+    if (options.service) {
+      output.service = options.service;
+    }
+    console.log(JSON.stringify(output, null, 2));
+  } else {
+    // Display service name if provided
+    if (options.service && !options.quiet) {
+      console.log(chalk.bold('Service:'));
+      console.log(chalk.magenta(options.service));
       console.log('');
-      console.log(chalk.yellow('Polling interrupted'));
+    }
+
+    console.log(chalk.bold('Secret:'));
+    console.log(chalk.cyan(outputSecret));
+    console.log('');
+
+    if (saveResult) {
+      if (saveResult.envVar) {
+        console.log(chalk.green(`✓ ${t('saveAndEnvVarSuccess').replace('%s', saveResult.savedTo).replace('%s', saveResult.permissions).replace('%s', saveResult.envVar)}`));
+      } else {
+        console.log(chalk.green(`✓ ${t('secretSaved').replace('%s', saveResult.savedTo).replace('%s', saveResult.permissions)}`));
+      }
       console.log('');
-      console.log(chalk.bold('To resume polling, run:'));
-      console.log(chalk.cyan(`confidant request --poll ${requestId}`));
     }
-    interrupted = true;
-    if (runtime.onInterrupt) {
-      runtime.onInterrupt();
-    }
-    if (runtime.exitOnInterrupt) {
-      process.exit(130);
-    }
-  };
 
-  process.on('SIGINT', handleShutdown);
-  process.on('SIGTERM', handleShutdown);
-
-  try {
-    while (true) {
-      if (interrupted) {
-        throw new Error('Polling interrupted');
-      }
-      pollCount++;
-
-      if (options.verbose && !options.json) {
-        console.log(chalk.gray(`Polling... (attempt ${pollCount})`));
-      }
-
-      try {
-        const result = await client.pollSecretRequest(requestId);
-
-        if (result.status === 'completed' || result.status === 'retrieved') {
-          if (!options.quiet && !options.json) {
-            console.log('');
-            console.log(chalk.green('✓ Secret received!'));
-            console.log('');
-          }
-
-          const secret = result.secret || '';
-
-          // Handle file saving after secret is received
-          let saveResult;
-          if (options.save || options.service) {
-            const savePath = options.save || getServicePath(options.service);
-            try {
-              saveResult = await saveSecret(secret, {
-                path: savePath,
-                envVar: options.env,
-                service: options.service,
-                quiet: options.quiet
-              });
-            } catch (error) {
-              throw new Error(t('failedToSaveSecret').replace('%s', error instanceof Error ? error.message : String(error)));
-            }
-          }
-
-          // Prepare output
-          let outputSecret = secret;
-          if (options.env) {
-            outputSecret = `${options.env}=${secret}`;
-          }
-
-          if (options.json) {
-            const output: any = {
-              secret: outputSecret,
-            };
-            if (saveResult) {
-              output.savedPath = saveResult.savedTo;
-            }
-            if (options.service) {
-              output.service = options.service;
-            }
-            console.log(JSON.stringify(output, null, 2));
-          } else {
-            // Display service name if provided
-            if (options.service && !options.quiet) {
-              console.log(chalk.bold('Service:'));
-              console.log(chalk.magenta(options.service));
-              console.log('');
-            }
-
-            console.log(chalk.bold('Secret:'));
-            console.log(chalk.cyan(outputSecret));
-            console.log('');
-
-            if (saveResult) {
-              if (saveResult.envVar) {
-                console.log(chalk.green(`✓ ${t('saveAndEnvVarSuccess').replace('%s', saveResult.savedTo).replace('%s', saveResult.permissions).replace('%s', saveResult.envVar)}`));
-              } else {
-                console.log(chalk.green(`✓ ${t('secretSaved').replace('%s', saveResult.savedTo).replace('%s', saveResult.permissions)}`));
-              }
-              console.log('');
-            }
-
-            console.log(chalk.gray('The secret has been deleted from the server.'));
-          }
-
-          return;
-        } else if (result.status === 'expired') {
-          throw new Error('Request has expired');
-        } else if (result.status === 'pending') {
-          // Continue polling
-          if (options.verbose && !options.json) {
-            console.log(chalk.gray('Still waiting...'));
-          }
-        }
-      } catch (error) {
-        if (error instanceof Error) {
-          const message = error.message.toLowerCase();
-
-          if (message.includes('expired')) {
-            throw error;
-          } else if (message.includes('not found')) {
-            throw new Error('Request not found or already retrieved');
-          } else {
-            // Network or other error - implement exponential backoff
-            if (options.verbose && !options.json) {
-              console.log(chalk.yellow(`Error: ${error.message}`));
-              console.log(chalk.gray(`Retrying in ${backoff / 1000} seconds...`));
-            }
-            backoff = Math.min(backoff * 2, 60000); // Max 60 seconds
-          }
-        }
-      }
-
-      // Wait before next poll
-      await sleep(backoff);
-    }
-  } finally {
-    process.removeListener('SIGINT', handleShutdown);
-    process.removeListener('SIGTERM', handleShutdown);
+    console.log(chalk.gray('The secret has been deleted from the server.'));
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
+function prepareServeSave(options: any): Promise<SaveOptions> | undefined {
+  return options.save || options.service ? prepareSave({
+    path: options.save || getServicePath(options.service),
+    envVar: options.env,
+    service: options.service,
+    quiet: options.quiet,
+    interactive: !options.json,
+  }) : undefined;
 }
