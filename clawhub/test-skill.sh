@@ -18,10 +18,17 @@ curl() {
   esac
 }
 confidant() {
+  if [[ "$1" == --version ]]; then echo 1.6.3; return; fi
   [[ "$*" == "request --poll demo --api-url http://localhost:3000 --service demo --json" ]]
 }
+npx() { echo "unexpected download" >&2; return 1; }
 lsof() { echo 1234; }
-export -f curl confidant lsof
+export -f curl confidant lsof npx
+
+if message=$("$BASH" "$scripts/request-secret.sh" --label Example --save "$0" --json 2>&1); then
+  exit 1
+fi
+jq -se 'length == 1 and .[0].code == "DESTINATION_EXISTS"' <<< "$message" >/dev/null
 
 for script in request-secret check-server; do
   args=(--json)
